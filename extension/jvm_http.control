@@ -1,0 +1,4 @@
+comment = 'JVM embedded HTTP extension (POC)'
+default_version = '1.0'
+module_pathname = '$libdir/jvm_http'
+relocatable = false
