@@ -15,9 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql-server-dev-16 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install JDK 17 via Adoptium API
+# Install JDK 17 via Adoptium API (detect architecture)
 WORKDIR /usr/lib/jvm
-RUN curl -L -o /tmp/jdk17.tar.gz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse" \
+RUN ARCH=$(uname -m) && \
+    if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then JDK_ARCH="aarch64"; else JDK_ARCH="x64"; fi && \
+    curl -L -o /tmp/jdk17.tar.gz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/${JDK_ARCH}/jdk/hotspot/normal/eclipse" \
     && tar -xzf /tmp/jdk17.tar.gz -C /usr/lib/jvm \
     && rm /tmp/jdk17.tar.gz \
     && mv jdk-17* temurin-17-jdk
@@ -33,6 +35,9 @@ RUN mkdir -p /app/java
 # Copy extension and init scripts
 COPY extension /app/extension
 COPY docker-entrypoint-initdb.d /docker-entrypoint-initdb.d
+
+# Copy DBA-style config
+COPY config/jvm_http.conf /etc/postgresql/jvm_http.conf
 
 # Copy built jar from builder
 COPY --from=builder /build/target/server-app-1.0-SNAPSHOT-shaded.jar /app/java/app.jar
@@ -52,6 +57,8 @@ RUN echo '#!/bin/bash\n\
 docker-entrypoint.sh postgres &\n\
 # Wait for PostgreSQL to be ready\n\
 until pg_isready -U postgres; do sleep 1; done\n\
+# Run init SQL\n\
+psql -U postgres -f /docker-entrypoint-initdb.d/01_init.sql\n\
 # Start Java application\n\
 java -jar /app/java/app.jar\n\
 ' > /start.sh && chmod +x /start.sh
